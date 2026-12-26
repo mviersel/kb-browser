@@ -2,10 +2,10 @@
 # Linux x86-64 lab builder. Use an isolated, disposable, pinned helium-linux checkout.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: build-linux.sh check|build HELIUM_LINUX_DIR [UBO_CRX]}
+mode=${1:?usage: build-linux.sh check|build|resume HELIUM_LINUX_DIR [UBO_CRX]}
 vendor=$(realpath -e "${2:?missing helium-linux checkout}")
 base=$vendor/helium-chromium
-patchfile=$root/engine/patches/0001-skip-component-ubo.patch
+patchfile=$base/patches/ungoogled-chromium/extensions-manifestv2.patch
 pin() {
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
     "$root/engine/baseline.json" "$1"
@@ -19,45 +19,29 @@ check_repo "$vendor" "$(pin helium_linux_commit)"
 check_repo "$base" "$(pin helium_commit)"
 [[ $(<"$base/chromium_version.txt") == "$(pin chromium)" ]] || die "Chromium pin mismatch"
 
-# Helium supplies mode 0. Preserve unrar licensing choices; require desktop mode 1.
-desktop_flags() {
-  [[ $(grep -c '^safe_browsing_mode=0$' "$1") == 1 ]] || die "Review upstream Safe Browsing settings"
-  sed -i 's/^safe_browsing_mode=0$/safe_browsing_mode=1/' "$1"
-  [[ $(grep -c '^safe_browsing_mode=' "$1") == 1 ]] || die "Ambiguous Safe Browsing mode"
-  grep -qx 'safe_browsing_mode=1' "$1" || die "Desktop Safe Browsing required"
-}
+grep -qx 'safe_browsing_mode = 1' "$root/engine/linux.gn" || die "Desktop Safe Browsing required"
 
 if [[ $mode == check ]]; then
-  # Apply just the affected translation unit in series order, without a Chromium checkout.
+  # Apply the complete MV2 delta to pristine upstream files, without a full checkout.
   work=$(mktemp -d "${TMPDIR:-/tmp}/kb-patch.XXXXXXXX")
   trap 'rm -rf -- "$work"' EXIT
-  file=chrome/browser/extensions/component_loader.cc
-  mkdir -p "$work/$(dirname "$file")"
-  curl --proto '=https' -fsS "https://raw.githubusercontent.com/chromium/chromium/$(pin chromium_commit)/$file" \
-    -o "$work/$file"
-  while read -r entry _; do
-    [[ -n $entry && $entry != \#* ]] || continue
-    source_patch=$base/patches/$entry
-    [[ -f $source_patch ]] || die "Missing series entry: $entry"
-    if grep -Fqx "+++ b/$file" "$source_patch"; then
-      echo "Checking $entry"
-      git -C "$work" apply --include="$file" "$source_patch"
-    fi
-  done < "$base/patches/series"
-  git -C "$work" apply "$patchfile"
-  if grep -Eq '^[[:space:]]*AddUBlock\(' "$work/$file"; then
-    die "Unexpected uBO component registration"
-  fi
-  grep -Fq 'AddExtstoreFixups();' "$work/$file" || die "Missing Store integration"
-  cat "$base/flags.gn" "$vendor/flags.linux.gn" > "$work/args.gn"
-  desktop_flags "$work/args.gn"
-  echo "Component loader and desktop mode check passed; no compilation performed."
+  commit=$(pin chromium_commit)
+  while read -r file; do
+    [[ $file =~ ^(chrome|extensions)/[a-zA-Z0-9_/]+\.cc$ ]] || die "Unexpected source path"
+    mkdir -p "$work/$(dirname "$file")"
+    curl --proto '=https' -fsS "https://raw.githubusercontent.com/chromium/chromium/$commit/$file" \
+      -o "$work/$file"
+  done < <(sed -n 's|^--- a/||p' "$patchfile")
+  patch -d "$work" --batch --forward --fuzz=0 -p1 < "$patchfile"
+  echo "MV2 and desktop mode check passed; no compilation performed."
   exit 0
 fi
 
-[[ $mode == build && $# == 3 ]] || die "Expected build HELIUM_LINUX_DIR UBO_CRX"
+[[ ( $mode == build || $mode == resume ) && $# == 3 ]] || die "Expected build|resume HELIUM_LINUX_DIR UBO_CRX"
 [[ $(uname -sm) == 'Linux x86_64' && $EUID != 0 ]] || die "Use an unprivileged x86-64 Linux builder"
-[[ ! -e $vendor/build && ! -L $vendor/build ]] || die "Use a fresh checkout; build directory already exists"
+[[ ! -L $vendor/build && ! -L $vendor/build/download_cache ]] || die "Unexpected symlink in build path"
+src=$vendor/build/control
+[[ ! -L $src ]] || die "Unexpected source symlink"
 crx=$(realpath -e "$3")
 stage_blocker() {
   python3 - "$root/engine/baseline.json" "$crx" "$1" <<'PY'
@@ -77,22 +61,31 @@ if sys.argv[3]:
 PY
 }
 stage_blocker ''
-export ARCH=x64
-# Mirror the pinned local entrypoint without its output-directory cleanup.
-source "$vendor/scripts/shared.sh"
-setup_environment
-fetch_sources false false
-apply_patches
-patch -d "$_src_dir" --batch --forward --fuzz=0 -p1 < "$patchfile"
-apply_domsub
-helium_substitution
-helium_apply_translations
-helium_version
-helium_resources
-fetch_pgo_profile false
-write_gn_args
-desktop_flags "$_out_dir/args.gn"
-gn_gen
-build -j "${KB_JOBS:-4}"
-stage_blocker "$_out_dir"
-echo "Lab output: $_out_dir. Verify actual protections and extension startup before use."
+cache=$vendor/build/download_cache
+if [[ $mode == build ]]; then
+  [[ ! -e $src ]] || die "Use a fresh source directory; build/control already exists"
+  mkdir -p "$cache"
+  inputs=(-i "$base/downloads.ini" "$vendor/downloads.ini" -c "$cache")
+  "$base/utils/downloads.py" retrieve "${inputs[@]}"
+fi
+python3 - "$root/engine/baseline.json" "$cache" <<'PY'
+import hashlib, json, pathlib, sys
+pin = json.loads(pathlib.Path(sys.argv[1]).read_text())
+for name, expected in pin['source_sha256'].items():
+    path = pathlib.Path(sys.argv[2]) / f"chromium-{pin['chromium']}-{name}.tar.zst"
+    with path.open('rb') as stream:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
+            raise SystemExit(f'Unexpected source digest: {path.name}')
+PY
+if [[ $mode == build ]]; then
+  "$base/utils/downloads.py" unpack "${inputs[@]}" "$src"
+  patch -d "$src" --batch --forward --fuzz=0 -p1 < "$patchfile"
+else
+  patch -d "$src" --dry-run --batch -R --fuzz=0 -p1 < "$patchfile"
+fi
+cd "$src"
+./buildtools/linux64/gn gen out/Default --fail-on-unused-args --args="$(cat "$root/engine/linux.gn")"
+export SISO_PATH=$src/third_party/siso/cipd/siso
+third_party/depot_tools/autoninja.py -C out/Default -j "${KB_JOBS:-4}" chrome
+stage_blocker "$src/out/Default"
+echo "Lab output: $src/out/Default. Verify actual protections and extension startup before use."

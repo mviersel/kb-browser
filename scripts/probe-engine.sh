@@ -4,8 +4,8 @@ engine=${1:?Pass the verified extracted Helium directory}
 root=$(cd "$(dirname "$0")/.." && pwd)
 mounts=()
 if [[ $# == 2 && $2 == --candidate ]]; then
-  [[ -x "$engine/helium" && -f "$engine/args.gn" ]] || { echo "Expected compiled output directory" >&2; exit 2; }
-  grep -qx 'safe_browsing_mode=1' "$engine/args.gn" || { echo "Desktop Safe Browsing setting missing" >&2; exit 2; }
+  [[ -x "$engine/chrome" && -f "$engine/args.gn" ]] || { echo "Expected compiled output directory" >&2; exit 2; }
+  grep -qx 'safe_browsing_mode = 1' "$engine/args.gn" || { echo "Desktop Safe Browsing setting missing" >&2; exit 2; }
   mounts=(--setenv KB_CANDIDATE 1)
 elif [[ $# == 3 ]]; then
   [[ -d "$engine/extensions" ]] || { echo "Create an empty extensions/ mount point in the lab extract" >&2; exit 2; }

@@ -34,12 +34,12 @@ bash scripts/build-linux.sh check "$vendor"
 ```
 
 The script checks both Git revisions, clean trees and Chromium version against
-[baseline.json](../../engine/baseline.json). It downloads one upstream source file,
-replays the matching vendor changes in order, applies the local patch and checks
-the generated desktop Safe Browsing setting in a temporary directory.
+[baseline.json](../../engine/baseline.json). It downloads the four affected upstream
+files and verifies that the MV2 patch applies without fuzz, with desktop Safe Browsing
+requested in [linux.gn](../../engine/linux.gn).
 This ran successfully on 2026-12-26. It does not check every translation unit.
 
-## Full build — unexecuted
+## Full build — engineering candidate
 
 The source and dependency downloads are large and a clean Chromium build may
 take many hours and hundreds of GB. Use a dedicated filesystem with capacity
@@ -55,18 +55,23 @@ On the provisioned builder, with the verified external CRX from the
 KB_JOBS=4 bash scripts/build-linux.sh build "$vendor" "$lab/uBlock0_1.78.2.chromium.crx"
 ```
 
-The build calls the pinned vendor source, patch, substitution, resource, GN and
-autoninja functions. It inserts the local patch before substitution and requires
-desktop Safe Browsing mode 1 before GN generation. Unrar stays excluded per
-vendor licensing choices. The script refuses to reuse `build/`. Keep failed
-workspaces for diagnosis. On success it stages the hash-checked test CRX and
-descriptor under `build/src/out/Default/extensions/`. Use a separate package
-review and signed updater before shipping.
+The pinned Helium tooling retrieves the base and Linux archives using curl. Both
+SHA-256 digests are also checked against the project pins. Only the Ungoogled
+Chromium MV2 patch is applied. The remaining vendor series, branding, pruning,
+domain substitutions and component provisioning are excluded. This retains
+upstream Chromium defaults, which require a separate privacy and endpoint review.
+Unrar stays excluded per vendor licensing choices. A fresh build requires an
+absent `build/control` directory. For an interrupted compile on a trusted tree,
+use `resume` in place of `build`; it checks the cached archives and presence of
+the MV2 patch but does not authenticate local edits. On success the script stages
+the hash-checked test CRX and descriptor under `build/control/out/Default/extensions/`.
+Use a separate package review and signed updater before shipping.
 
-The initial host had a 16 GiB tmpfs, no running Docker service and no prebuilt
-Chromium checkout. A Python range request to the source mirror returned HTTP 403;
-curl received HTTP 200 without honoring the small range. Verify the vendor
-downloader on the builder; retain its integrity checks. No full download was run.
+The original full-series build failed at `chrome/browser/safe_browsing/BUILD.gn:163`.
+Vendor patches guarded required declarations with `if (false)` and the pruning
+list deleted Safe Browsing preferences. The narrower build generated 37,442 GN
+targets with desktop mode 1. This establishes configuration, not runtime protection.
+The old component-loader patch is only relevant to the full-series experiment.
 
 ## Required evidence
 
@@ -77,7 +82,7 @@ approved benign test fixtures. Mode 1 alone cannot verify endpoint behavior.
 Run the [M1 matrix](proof.md) on the candidate. For an initial offline check:
 
 ```bash
-bash scripts/probe-engine.sh "$vendor/build/src/out/Default" --candidate
+bash scripts/probe-engine.sh "$vendor/build/control/out/Default" --candidate
 ```
 
 This mode uses the compiled executable and its own read-only `extensions/` directory.

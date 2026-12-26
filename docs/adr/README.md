@@ -22,8 +22,10 @@ rolls and internal C++ changes. **Open:** which downstream series passes M1?
 component assumptions. Ungoogled needs more provisioning work. Direct upstream gives
 control at higher cost. CEF reduces initial build work until a custom fork is needed.
 
-**Proposal and rationale:** qualify Helium first, then retain only reviewed compatible
-changes in a full Chrome build. **Consequences:** verify the final combination separately.
+**Proposal and rationale:** use Helium as a comparison baseline. Its full patch series
+failed desktop Safe Browsing configuration. Test the [narrower Chromium build](../engine/linux-build.md)
+with the MV2 patch and ordinary CRX provisioning. **Consequences:** requalify Store,
+privacy defaults and security services on this candidate independently.
 **Open:** will direct signed updates and user removal work without weakening checks?
 
 ## ADR-003 · Native UI — Proposed

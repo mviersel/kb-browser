@@ -3,6 +3,10 @@
   "platform": "linux-x86_64",
   "chromium": "159.0.8154.112",
   "chromium_commit": "320e043c27115e490236803d38a3bac84239eff5",
+  "source_sha256": {
+    "base": "5cbefde8276d1aecff95546279d3005a4b5bf818e08b45849c2d7be895d9ddb4",
+    "linux-x64": "b6c4508891a7b3fdea5f2e7dce3a842739ab0ca394b0ece674e775f54d2dfe29"
+  },
   "helium_commit": "e90dedf85ec38c4fdf6baf7374faedf627c8c736",
   "helium_linux_commit": "d55d89c9b21acbdddcf142ea32abcda4f83201dd",
   "archive": "https://github.com/imputnet/helium-linux/releases/download/0.23.4.1/helium-0.23.4.1-x86_64_linux.tar.xz",

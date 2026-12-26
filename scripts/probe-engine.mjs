@@ -69,7 +69,7 @@ if (candidate) {
   assert.equal(createHash('sha256').update(bytes).digest('hex'), baseline.fixtures['1.78.2'].sha256);
 }
 function launch(profile = 'test-profile') {
-  const child = spawn(candidate ? '/opt/helium/helium' : '/opt/helium/helium-wrapper', [
+  const child = spawn(candidate ? '/opt/helium/chrome' : '/opt/helium/helium-wrapper', [
     ...(graphical ? ['--ozone-platform=x11'] : ['--headless']),
     '--no-first-run', `--user-data-dir=/tmp/${profile}`,
     '--remote-debugging-pipe', 'about:blank'
