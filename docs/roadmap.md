@@ -22,6 +22,28 @@ M5 and M6 can proceed concurrently after `choose`. M7 joins `profiles` and `hint
 M8 waits for `providers` and `bundle`. M1 is deliberately serial before any UI work
 except independent Store and blocker checks. Failure keeps `gate` open.
 
+## Proposed first version: v0.1 Linux developer preview
+
+The current checkout provides a reproducible engine experiment. There is no
+kb-browser executable yet. Keep the first preview small enough to test one complete
+browsing workflow after M1 approval. Target M2–M4 on Linux x86-64:
+
+1. Launch a native window using a dedicated test profile. Open two pages, switch
+   tabs, navigate back and forward, reload and close a tab by keyboard or pointer.
+2. Press Ctrl+T to search tabs, commands, URLs and web searches. Matching a partial
+   title and choosing an existing tab must leave the tab count unchanged. Escape
+   restores focus. Opening a URL or submitting a search requires confirmation.
+3. Use the same command handlers from menus and bindings. Preserve typing and IME
+   input in editable fields. Keep native permission prompts visible and accessible.
+
+The preview still requires the M1 extension and security evidence. Retain the
+engine's native extension controls and require one working, removable full uBO
+installation. Test the actual preview package again before sharing it.
+
+Defer built-in hints and visual selection to M5, richer persistence and search
+providers to M6, custom extension management to M7 and cross-platform release
+qualification to M8. Do not recommend the preview for daily browsing.
+
 ## Next change
 
 1. Peer-review [the Linux results](engine/linux-results.md), including the independently
