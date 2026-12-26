@@ -1,5 +1,5 @@
 // Linux offline smoke test. Run only inside the disposable namespace described in docs.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createServer as createTLS } from 'node:https';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,6 +33,23 @@ tls.listen(0, '127.0.0.1');
 await once(tls, 'listening');
 const baseline = JSON.parse(readFileSync('/baseline.json'));
 const trial = existsSync('/old.crx');
+const graphical = process.env.DISPLAY === ':90';
+let listVersion = 1;
+const served = [];
+let lists;
+if (graphical) {
+  lists = createTLS({key: readFileSync('/tmp/listkey'), cert: readFileSync('/tmp/listcert')},
+    (req, res) => {
+      if (!req.url.startsWith('/rules.txt')) return res.writeHead(404).end();
+      served.push(listVersion);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'text/plain');
+      const rule = listVersion === 2 ? '||fixture.test^*probe.js$script' : '';
+      res.end(`! Title: kb fixture\n! Version: ${listVersion}\n||unused.invalid^\n${rule}\n`);
+    });
+  lists.listen(0, '127.0.0.1');
+  await once(lists, 'listening');
+}
 function stage(path, version) {
   const crx = readFileSync(path);
   assert.equal(createHash('sha256').update(crx).digest('hex'), baseline.fixtures[version].sha256);
@@ -45,7 +62,8 @@ function stage(path, version) {
 if (trial) stage('/old.crx', '1.77.4');
 function launch(profile = 'test-profile') {
   const child = spawn('/opt/helium/helium-wrapper', [
-    '--headless', '--no-first-run', `--user-data-dir=/tmp/${profile}`,
+    ...(graphical ? ['--ozone-platform=x11'] : ['--headless']),
+    '--no-first-run', `--user-data-dir=/tmp/${profile}`,
     '--remote-debugging-pipe', 'about:blank'
   ], {stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe']});
   child.stdio[4].setEncoding('utf8').on('data', receive);
@@ -90,9 +108,7 @@ function call(method, params = {}, sessionId) {
     browser.stdio[3].write(JSON.stringify({id, method, params, sessionId}) + '\0');
   });
 }
-async function page(url, expression) {
-  const {targetId} = await call('Target.createTarget', {url});
-  const {sessionId} = await call('Target.attachToTarget', {targetId, flatten:true});
+async function evaluate(sessionId, expression) {
   const deadline = Date.now() + 12000;
   while (Date.now() < deadline) {
     const {result, exceptionDetails} = await call('Runtime.evaluate', {
@@ -103,7 +119,46 @@ async function page(url, expression) {
     if (result.value != null) return result.value;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  throw Error(`page timeout: ${url}`);
+  throw Error(`evaluation timeout: ${expression.slice(0, 100)}`);
+}
+async function open(url) {
+  const {targetId} = await call('Target.createTarget', {url});
+  const {sessionId} = await call('Target.attachToTarget', {targetId, flatten:true});
+  return sessionId;
+}
+async function page(url, expression) {
+  return evaluate(await open(url), expression);
+}
+async function checkList(id, testScript) {
+  const url = `https://lists.test:${lists.address().port}/rules.txt`;
+  const session = await open(`chrome-extension://${id}/3p-filters.html`);
+  const run = expression => evaluate(session, expression);
+  await run(`(() => {
+    const row = document.querySelector('#lists [data-role="import"]');
+    if (!row?.querySelector('textarea')) return null;
+    if (!row.classList.contains('expanded')) row.querySelector('.listname').click();
+    const field = row.querySelector('textarea');
+    field.value = ${JSON.stringify(url)};
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    document.querySelector('#buttonApply').click();
+    return true;
+  })()`);
+  const entry = `document.querySelector('[data-key="${url}"]')`;
+  for (listVersion = 1; listVersion <= 3; listVersion++) {
+    if (listVersion > 1) {
+      await run(`(() => {
+        const cache = ${entry}?.querySelector('span.cache');
+        if (!cache) return null;
+        cache.click();
+        return true;
+      })()`);
+    }
+    await run(`(${entry}?.classList.contains('cached') &&
+      !document.body.matches('.working,.updating')) || null`);
+    console.log('List revisions served:', served);
+    assert(served.includes(listVersion));
+    await testScript('subscription-' + listVersion, listVersion !== 2);
+  }
 }
 
 try {
@@ -200,7 +255,8 @@ try {
   await testScript('filtered', false);
   await setRule('! test rule removed');
   await testScript('restored', true);
-  console.log('Removal policy:', ubo.mustRemainInstalled ? 'FAIL: required component' : 'requires manual verification');
+  if (graphical) await checkList(ubo.id, testScript);
+  console.log('Removal policy:', ubo.mustRemainInstalled ? 'FAIL: required component' : 'removal permitted');
   const tlsError = failures.get(sessionId);
   console.log('Untrusted certificate:', tlsError);
   assert.equal(tlsError, 'net::ERR_CERT_AUTHORITY_INVALID');
@@ -208,9 +264,9 @@ try {
     await closeBrowser();
     stage('/new.crx', '1.78.2');
     browser = launch();
-    const inspect = () => page('chrome://extensions/', `chrome.management.getAll().then(list => {
+    const inspect = (version = '1.78.2') => page('chrome://extensions/', `chrome.management.getAll().then(list => {
       const e = list.find(x => x.id === '${external.id}');
-      if (e?.version !== '1.78.2') return null;
+      if (e?.version !== '${version}') return null;
       return {id:e.id, version:e.version, enabled:e.enabled,
         componentEnabled:list.some(x => x.id === '${component?.id}' && x.enabled)};
     })`);
@@ -224,13 +280,55 @@ try {
     console.log('After disable and restart:', disabled);
     assert(!disabled.enabled);
     await closeBrowser();
+    if (graphical) stage('/old.crx', '1.77.4');
     browser = launch('other-profile');
-    const fresh = await inspect();
+    const fresh = await inspect(graphical ? '1.77.4' : '1.78.2');
     console.log('Separate user data directory:', fresh);
     assert(fresh.enabled);
+    if (graphical) {
+      const session = await open('chrome://extensions/');
+      const position = await evaluate(session, `(() => {
+        const manager = document.querySelector('extensions-manager')?.shadowRoot;
+        const list = manager?.querySelector('extensions-item-list')?.shadowRoot;
+        const item = list?.getElementById('${external.id}')?.shadowRoot;
+        const button = item?.querySelector('#removeButton');
+        if (!button?.offsetWidth) return null;
+        const {x,y,width,height} = button.getBoundingClientRect();
+        return {x:x+width/2,y:y+height/2};
+      })()`);
+      for (const type of ['mousePressed','mouseReleased']) {
+        await call('Input.dispatchMouseEvent', {...position, type, button:'left', clickCount:1}, session);
+      }
+      // Only the isolated Xvfb server can receive this native dialog confirmation.
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      execFileSync('python3', ['-c', `
+from ctypes import CDLL, c_void_p
+x = CDLL('libX11.so.6')
+xt = CDLL('libXtst.so.6')
+x.XOpenDisplay.restype = c_void_p
+d = c_void_p(x.XOpenDisplay(b':90'))
+assert d
+key = x.XKeysymToKeycode(d, 0xff0d)
+for down in (1, 0):
+    assert xt.XTestFakeKeyEvent(d, key, down, 0)
+x.XSync(d, 0)
+x.XCloseDisplay(d)
+`]);
+      await evaluate(session, `chrome.management.getAll().then(list =>
+        list.some(e => e.id === '${external.id}') ? null : true)`);
+      await closeBrowser();
+      stage('/new.crx', '1.78.2');
+      browser = launch('other-profile');
+      const afterRemoval = await page('chrome://extensions/', `new Promise(resolve =>
+        setTimeout(() => chrome.management.getAll().then(list =>
+          resolve(list.some(e => e.id === '${external.id}'))), 3000))`);
+      console.log('External blocker present after removal, update and restart:', afterRemoval);
+      assert.equal(afterRemoval, false);
+    }
   }
 } finally {
   server.close();
   tls.close();
+  lists?.close();
   browser.kill();
 }

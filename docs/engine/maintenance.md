@@ -2,6 +2,8 @@
 
 ## Build boundary
 
+See the [Linux M1 builder](linux-build.md) for the derived source check and candidate build.
+
 Maintain a lock manifest per platform with exact Chromium tag/commit and DEPS,
 Helium and Ungoogled revisions, uBO archive hash, toolchain and SDK versions,
 GN args, build image digest, patches in order and output hashes. Import one compatible

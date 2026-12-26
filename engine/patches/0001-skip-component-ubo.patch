@@ -1,9 +1,10 @@
 --- a/chrome/browser/extensions/component_loader.cc
 +++ b/chrome/browser/extensions/component_loader.cc
-@@ -737,6 +737,5 @@
+@@ -743,7 +743,6 @@
    if (!skip_session_components) {
      AddWebStoreApp();
 -    AddUBlock();
+     AddExtstoreFixups();
  #if BUILDFLAG(IS_CHROMEOS)
      AddChromeApp();
  #endif  // BUILDFLAG(IS_CHROMEOS)

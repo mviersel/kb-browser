@@ -48,10 +48,11 @@ stock Helium; the trial disabled the component through the extensions management
 before exercising the external copy. Fresh directories demonstrated the duplicate again.
 
 [The candidate patch](../../engine/patches/0001-skip-component-ubo.patch) removes the
-unconditional registration. `git apply --check` succeeded against the pinned Chromium
-source after applying Helium's `ublock-install-as-component.patch` with zero fuzz.
-It has **not** been compiled or checked against the entire series. Only use in a lab
-build with the external package staged; by itself it removes default blocking. Remove
+unconditional registration. A follow-up check found that `fixups-component-setup.patch`
+changed the context after the initial test. The corrected patch applies to the pinned
+Chromium file after all three Helium patches touching that file and preserves
+`AddExtstoreFixups()`. See [builder](linux-build.md). This is a source check only.
+Only use in a lab build with the external package staged; by itself it removes default blocking. Remove
 unused component resources and special privileges before shipping. Require one blocker
 active before first normal navigation. Recheck user removal across a real upgrade.
 
@@ -59,6 +60,27 @@ Neither CRX manifest specified an update URL. Local file replacement demonstrate
 package delivery mechanism. Production still requires authenticated version metadata,
 signer continuity, anti-rollback and independent update distribution. Audit the fork
 against upstream and check legal terms. No claim of Store or remote filter refresh here.
+
+## Graphical follow-up · 2026-12-26
+
+Ran the packaged binary under Xvfb 26.1.0 in the same private network and mount
+namespaces with Mesa EGL. A fresh test-only NSS database trusted the `lists.test`
+fixture certificate. The unrelated self-signed script still failed with
+`ERR_CERT_AUTHORITY_INVALID`. No host certificate or profile was modified.
+
+* Imported an HTTPS list into the external uBO 1.77.4 dashboard. Requested two
+  refreshes via the list's cache control. Server observations for versions 1, 2, 3:
+  script loaded / 1 hit, blocked / 0 hits, loaded / 1 hit. This tests explicit
+  refresh of a controlled list; scheduled public list updates remain unverified.
+* In the second disposable data directory clicked the ordinary package's Remove
+  button and confirmed the native prompt. `chrome.management` reported it absent.
+  Staged 1.78.2, reopened that directory and observed absence again after three
+  seconds. This is a package update check, not an engine upgrade. The original
+  component remained in this stock build. Do not ship both copies.
+* The vendor GN configuration sets `safe_browsing_mode=0`. Chromium's
+  [definition](https://github.com/chromium/chromium/blob/320e043c27115e490236803d38a3bac84239eff5/components/safe_browsing/buildflags.gni)
+  identifies mode 1 as full desktop support. Vendor service substitutions may
+  independently affect protection. Sandbox results alone cannot clear this risk.
 
 ## Reproduce offline tests
 
@@ -82,9 +104,17 @@ python3 scripts/prepare-engine.py "$lab"
 engine="$lab/verified/helium-0.23.4.1-x86_64_linux"
 bash scripts/probe-engine.sh "$engine"
 bash scripts/probe-engine.sh "$engine" "$lab/uBlock0_1.77.4-5.chromium.crx" "$lab/uBlock0_1.78.2.chromium.crx"
+# Optional native window, HTTPS list and uninstall checks:
+KB_XVFB="$(command -v Xvfb)" bash scripts/probe-engine.sh "$engine" "$lab/uBlock0_1.77.4-5.chromium.crx" "$lab/uBlock0_1.78.2.chromium.crx"
 ```
+
+For the graphical run provide an executable Xvfb path, X11 utilities (`xdpyinfo`,
+`xkbcomp`), Mesa EGL, fontconfig, `certutil`, libX11 and libXtst. The host test used
+the Arch `xorg-server-xvfb` 26.1.0-4 executable extracted from a signature-verified
+package. Check the `subscription-` and `External blocker present` output lines;
+without `KB_XVFB` the script runs headless. Never point it at a personal profile.
 
 Exit zero means the smoke assertions completed. The stock run explicitly reports its
 removal-policy failure. For release approval follow the [graphical protocol](proof.md):
-peer review, isolated desktop and network evidence, Store lifecycle, actual uninstall,
-list refresh, first navigation and a full engine upgrade remain outstanding.
+peer review, live network evidence, Store lifecycle, scheduled list refresh, first
+navigation, security services and a full engine upgrade remain outstanding.

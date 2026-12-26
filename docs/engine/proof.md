@@ -1,7 +1,8 @@
 # M1: Linux feasibility protocol — partially exercised
 
-See [offline Linux results](linux-results.md). The following graphical and live-network
-procedure remains outstanding. Do not mix the test CRXs with a personal installation.
+See [offline Linux results](linux-results.md) for headless and graphical observations.
+The [derived build](linux-build.md) and live-network procedure remain outstanding.
+Do not mix the test CRXs with a personal installation.
 
 **Research only. Unsuitable for general browsing.** Use a disposable graphical Linux x86-64
 VM with ordinary user privileges, working sandbox support and no personal data. No credentials,

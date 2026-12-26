@@ -1,0 +1,55 @@
+name: Linux engine checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      verify_packages:
+        description: Download and verify pinned lab packages without running the browser
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Validate architecture and probe sources
+        run: |
+          python3 scripts/validate.py
+          python3 -B -m unittest discover -s scripts
+          bash -n scripts/build-linux.sh
+          bash -n scripts/probe-engine.sh
+          node --check scripts/probe-engine.mjs
+      - name: Check pinned Chromium patch and GN settings
+        run: |
+          vendor="$RUNNER_TEMP/helium-linux"
+          git clone --depth 1 --branch 0.23.4.1 https://github.com/imputnet/helium-linux.git "$vendor"
+          git -C "$vendor" submodule update --init --depth 1 helium-chromium
+          bash scripts/build-linux.sh check "$vendor"
+          df -h "$RUNNER_TEMP"
+      - name: Verify lab packages
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_packages
+        run: |
+          lab=$(mktemp -d "$RUNNER_TEMP/lab.XXXXXXXX")
+          python3 - "$lab" <<'PY'
+          import json, pathlib, subprocess, sys
+          pin = json.loads(pathlib.Path("engine/baseline.json").read_text())
+          urls = [pin["archive"], pin["archive"] + ".asc"]
+          urls.extend(item["url"] for item in pin["fixtures"].values())
+          urls.append("https://raw.githubusercontent.com/imputnet/helium-linux/" +
+                      pin["helium_linux_commit"] + "/pubkey.asc")
+          for url in urls:
+              name = "key.asc" if url.endswith("/pubkey.asc") else pathlib.Path(url).name
+              subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
+                              "-fsSL", "-o", pathlib.Path(sys.argv[1]) / name, url], check=True)
+          PY
+          python3 scripts/prepare-engine.py "$lab"

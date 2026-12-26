@@ -10,10 +10,13 @@ elif [[ $# != 1 ]]; then
   echo 'usage: probe-engine.sh EXTRACTED_DIR [OLD_CRX NEW_CRX]' >&2
   exit 2
 fi
+if [[ -n ${KB_XVFB:-} ]]; then
+  mounts+=(--ro-bind "$KB_XVFB" /Xvfb --ro-bind /etc/fonts /etc/fonts)
+fi
 fixture=$(mktemp -d)
 trap 'rm -f "$fixture/hosts"; rmdir "$fixture"' EXIT
-printf '127.0.0.1 localhost fixture.test\n' > "$fixture/hosts"
-timeout 60 bwrap --die-with-parent --new-session --unshare-all --clearenv \
+printf '127.0.0.1 localhost fixture.test lists.test\n' > "$fixture/hosts"
+timeout 120 bwrap --die-with-parent --new-session --unshare-all --clearenv \
   --setenv PATH /usr/bin --setenv HOME /tmp --setenv LANG C.UTF-8 \
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
   --dev /dev --proc /proc --tmpfs /tmp --tmpfs /dev/shm \
@@ -24,4 +27,18 @@ timeout 60 bwrap --die-with-parent --new-session --unshare-all --clearenv \
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
       -config /dev/null -subj /CN=fixture.test -addext subjectAltName=DNS:fixture.test \
       -keyout /tmp/key -out /tmp/cert -days 1
+    if [ -x /Xvfb ]; then
+      export DISPLAY=:90
+      mkdir /tmp/.X11-unix
+      export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+      /Xvfb "$DISPLAY" -nolisten tcp -screen 0 1280x900x24 &
+      mkdir -p /tmp/.pki/nssdb
+      certutil -N -d sql:/tmp/.pki/nssdb --empty-password
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        -config /dev/null -subj /CN=lists.test -addext subjectAltName=DNS:lists.test \
+        -addext basicConstraints=critical,CA:TRUE \
+        -keyout /tmp/listkey -out /tmp/listcert -days 1
+      certutil -A -d sql:/tmp/.pki/nssdb -n fixture -t "C,," -i /tmp/listcert
+      xdpyinfo >/dev/null
+    fi
     exec /usr/bin/node /probe.mjs'
