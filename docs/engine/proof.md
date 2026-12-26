@@ -1,4 +1,7 @@
-# M1: Linux feasibility protocol — unexecuted
+# M1: Linux feasibility protocol — partially exercised
+
+See [offline Linux results](linux-results.md). The following graphical and live-network
+procedure remains outstanding. Do not mix the test CRXs with a personal installation.
 
 **Research only. Unsuitable for general browsing.** Use a disposable graphical Linux x86-64
 VM with ordinary user privileges, working sandbox support and no personal data. No credentials,
@@ -47,7 +50,7 @@ launcher path from the archive (layout unverified); adjust it if necessary.
 ```bash
 tar -xf "$pkg" -C unpack --no-same-owner
 profile="$(mktemp -d)"
-launcher="$PWD/unpack/helium-$version-x86_64_linux/helium"
+launcher="$PWD/unpack/helium-${version}-x86_64_linux/helium-wrapper"
 test -x "$launcher"
 "$launcher" --user-data-dir="$profile" --no-first-run about:blank
 ```

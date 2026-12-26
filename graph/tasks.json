@@ -44,7 +44,8 @@
       "Supported revision, independently trusted signer, verified digest and isolated host recorded"
     ],
     "validation": "Peer-check release manifest and signature log",
-    "status": "pending"
+    "evidence": "docs/engine/linux-results.md",
+    "status": "active"
   },
   {
     "id": "isolation",

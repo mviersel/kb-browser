@@ -1,6 +1,7 @@
 # Test strategy
 
-Only the graph checks exist today. Product checks below are planned. Store version,
+Graph checks and an [offline engine probe](engine/linux-results.md) exist today.
+The full product checks below remain planned. Store version,
 fixture revision, OS, flags, expected/actual result and logs for every gate.
 
 | Scope / frequency | Fixture and observable assertion |

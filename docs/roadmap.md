@@ -24,10 +24,10 @@ except independent Store and blocker checks. Failure keeps `gate` open.
 
 ## Next change
 
-1. Review [the proof](engine/proof.md); appoint a reviewer and prepare a disposable Linux host.
-2. Record `engine/baseline.json` with current stable comparison, full upstream and
-   downstream revisions, release URLs, byte size, independently established key
-   fingerprint, verified digest and host details. Include redacted verification output.
+1. Peer-review [the Linux results](engine/linux-results.md), including the independently
+   corroborated signer, baseline and the component removal constraint.
+2. Confirm [the pins](../engine/baseline.json) remain current. Prepare an isolated
+   graphical host for the [live proof](engine/proof.md).
 3. After peer verification mark `pin` done and regenerate/check graphs. Run `isolation`
    before exposing this profile to untrusted sites. Store observations and blocker
    experiments must use separate disposable fixtures.

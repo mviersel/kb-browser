@@ -1,6 +1,7 @@
 # kb-browser
 
-An independent keyboard-first desktop browser. **M0 design package; no runnable browser.**
+An independent keyboard-first desktop browser. **M1 engine research; no runnable kb-browser.**
+See [Linux results](docs/engine/linux-results.md) for verified behavior and open gates.
 Start with the [vision](docs/vision.md), [requirements](docs/requirements.md) and
 [architecture](docs/architecture.md). Review the [candidate evidence](docs/engine/evaluation.md)
 before running the [Linux feasibility gate](docs/engine/proof.md).
