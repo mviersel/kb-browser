@@ -1,0 +1,423 @@
+[
+  {
+    "id": "design",
+    "milestone": "M0",
+    "title": "Reviewable design",
+    "description": "Compare integrations and publish contracts",
+    "dependencies": [],
+    "components": [
+      "engine",
+      "shell"
+    ],
+    "requirements": [
+      "WEB",
+      "EXT",
+      "SAFE"
+    ],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "Eight ADRs, evidence, three graphs and gate procedure present"
+    ],
+    "validation": "Run validator and inspect references",
+    "status": "done"
+  },
+  {
+    "id": "pin",
+    "milestone": "M1",
+    "title": "Select Linux baseline",
+    "description": "Record current stable comparison, source pins, archive and signer",
+    "dependencies": [
+      "design"
+    ],
+    "components": [
+      "updates",
+      "engine"
+    ],
+    "requirements": [
+      "PATCH",
+      "WEB"
+    ],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "Supported revision, independently trusted signer, verified digest and isolated host recorded"
+    ],
+    "validation": "Peer-check release manifest and signature log",
+    "status": "pending"
+  },
+  {
+    "id": "isolation",
+    "milestone": "M1",
+    "title": "Qualify native engine",
+    "description": "Launch isolated profiles with stock security",
+    "dependencies": [
+      "pin"
+    ],
+    "components": [
+      "engine",
+      "os"
+    ],
+    "requirements": [
+      "WEB",
+      "SAFE",
+      "PRIV"
+    ],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "Modern site renders; cross-site frames separated; sandbox active; invalid TLS refused"
+    ],
+    "validation": "Capture process, network and security reports",
+    "status": "pending"
+  },
+  {
+    "id": "store",
+    "milestone": "M1",
+    "title": "Exercise store lifecycle",
+    "description": "Install two unrelated MV3 extensions without account",
+    "dependencies": [
+      "isolation"
+    ],
+    "components": [
+      "engine",
+      "policy"
+    ],
+    "requirements": [
+      "EXT",
+      "PRIV"
+    ],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "Action, worker wake, content script, denial, update and profile isolation observed"
+    ],
+    "validation": "Record IDs, versions, consent and post-restart behavior",
+    "status": "pending"
+  },
+  {
+    "id": "block",
+    "milestone": "M1",
+    "title": "Prove full blocker",
+    "description": "Compare component and removable package on current Chromium",
+    "dependencies": [
+      "isolation"
+    ],
+    "components": [
+      "addons",
+      "engine"
+    ],
+    "requirements": [
+      "BLOCK",
+      "EXT"
+    ],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "MV2 background and blocking API work; list refresh changes traffic; disable and removal persist"
+    ],
+    "validation": "Run controlled request fixture and upgrade profile",
+    "status": "pending"
+  },
+  {
+    "id": "gate",
+    "milestone": "M1",
+    "title": "Review integration evidence",
+    "description": "Review patch delta, licensing and release integrity",
+    "dependencies": [
+      "store",
+      "block"
+    ],
+    "components": [
+      "engine",
+      "addons",
+      "updates"
+    ],
+    "requirements": [
+      "SAFE",
+      "PATCH",
+      "BLOCK",
+      "EXT"
+    ],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "Reviewed candidate passes on intended distribution with signed update path and no security exceptions; ADRs revised"
+    ],
+    "validation": "Attach pass matrix and reviewer decision",
+    "status": "pending"
+  },
+  {
+    "id": "window",
+    "milestone": "M2",
+    "title": "Host native contents",
+    "description": "Wire Views and tab observers on Linux",
+    "dependencies": [
+      "gate"
+    ],
+    "components": [
+      "shell",
+      "engine",
+      "startup",
+      "os"
+    ],
+    "requirements": [
+      "WEB",
+      "DESK",
+      "UX"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Two tabs navigate independently; back, focus, IME and crash recovery work"
+    ],
+    "validation": "Native browser test plus pointer and keyboard walkthrough",
+    "status": "pending"
+  },
+  {
+    "id": "registry",
+    "milestone": "M3",
+    "title": "Unify commands",
+    "description": "Implement typed handlers and context guards",
+    "dependencies": [
+      "window"
+    ],
+    "components": [
+      "actions",
+      "policy"
+    ],
+    "requirements": [
+      "UX",
+      "SAFE"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Menu and shortcut share handler; stale tab and denied origin fail closed"
+    ],
+    "validation": "Table-driven dispatch tests",
+    "status": "pending"
+  },
+  {
+    "id": "modes",
+    "milestone": "M3",
+    "title": "Route chords",
+    "description": "Compile profile bindings and focus transitions",
+    "dependencies": [
+      "registry"
+    ],
+    "components": [
+      "input"
+    ],
+    "requirements": [
+      "KEY",
+      "UX"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Conflict reported; escape cancels; typing and composition preserved"
+    ],
+    "validation": "Replay focus and key traces",
+    "status": "pending"
+  },
+  {
+    "id": "match",
+    "milestone": "M4",
+    "title": "Rank local results",
+    "description": "Benchmark deterministic title and URL scoring",
+    "dependencies": [
+      "modes"
+    ],
+    "components": [
+      "rank"
+    ],
+    "requirements": [
+      "PAL"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Partial title ranks above weak hit; ties stable"
+    ],
+    "validation": "Golden corpus and p95 benchmark",
+    "status": "pending"
+  },
+  {
+    "id": "choose",
+    "milestone": "M4",
+    "title": "Connect palette",
+    "description": "Join tabs, commands, URLs and explicit search",
+    "dependencies": [
+      "match"
+    ],
+    "components": [
+      "palette",
+      "shell",
+      "actions"
+    ],
+    "requirements": [
+      "PAL",
+      "UX"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Primary+T creates zero tabs; choosing existing tab preserves count; delayed results discarded"
+    ],
+    "validation": "Browser test with fake slow provider",
+    "status": "pending"
+  },
+  {
+    "id": "hints",
+    "milestone": "M5",
+    "title": "Route page gestures",
+    "description": "Implement scrolling, find, hints, visual selection and passthrough",
+    "dependencies": [
+      "choose"
+    ],
+    "components": [
+      "page",
+      "input"
+    ],
+    "requirements": [
+      "PAGE",
+      "KEY",
+      "SAFE"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Visible links and buttons activate; new-tab works; stale frame rejected; site shortcuts pass"
+    ],
+    "validation": "Local nested-frame and editable fixture",
+    "status": "pending"
+  },
+  {
+    "id": "profiles",
+    "milestone": "M6",
+    "title": "Persist scoped state",
+    "description": "Connect Chromium services, settings and session migration",
+    "dependencies": [
+      "choose"
+    ],
+    "components": [
+      "state",
+      "engine",
+      "os"
+    ],
+    "requirements": [
+      "DATA",
+      "PRIV"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "History, bookmarks and tabs survive restart only in owning profile; private history absent"
+    ],
+    "validation": "Two-profile restart and interrupted-write test",
+    "status": "pending"
+  },
+  {
+    "id": "providers",
+    "milestone": "M6",
+    "title": "Extend search sources",
+    "description": "Add history, bookmarks, workspace switching and aliases",
+    "dependencies": [
+      "profiles"
+    ],
+    "components": [
+      "palette",
+      "state"
+    ],
+    "requirements": [
+      "PAL",
+      "DATA"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Each source selectable; disabled sources absent; alias encoded safely"
+    ],
+    "validation": "Provider contract suite",
+    "status": "pending"
+  },
+  {
+    "id": "manage",
+    "milestone": "M7",
+    "title": "Expose extension controls",
+    "description": "Manage permissions, actions and updates per profile",
+    "dependencies": [
+      "profiles",
+      "hints"
+    ],
+    "components": [
+      "addons",
+      "policy",
+      "palette"
+    ],
+    "requirements": [
+      "EXT",
+      "SAFE"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Revocation immediate; supported actions callable; unexpected permission increase paused"
+    ],
+    "validation": "Repeat store suite with two profiles",
+    "status": "pending"
+  },
+  {
+    "id": "bundle",
+    "milestone": "M7",
+    "title": "Ship removable full uBO",
+    "description": "Seed verified package before first navigation",
+    "dependencies": [
+      "manage"
+    ],
+    "components": [
+      "startup",
+      "addons",
+      "updates"
+    ],
+    "requirements": [
+      "BLOCK",
+      "PATCH"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Fresh profile blocks by default; disabled and removed choices survive signed upgrade; tamper rejected"
+    ],
+    "validation": "Repeat M1 fixture on packaged upgrade",
+    "status": "pending"
+  },
+  {
+    "id": "desktop",
+    "milestone": "M8",
+    "title": "Qualify desktop builds",
+    "description": "Package and run native CI on Linux, macOS and Windows",
+    "dependencies": [
+      "bundle",
+      "providers"
+    ],
+    "components": [
+      "os",
+      "shell",
+      "startup"
+    ],
+    "requirements": [
+      "DESK",
+      "PATCH",
+      "SAFE"
+    ],
+    "priority": "P1",
+    "mandatory": true,
+    "acceptance": [
+      "Signed clean install and upgrade, platform shortcuts, accessibility and M1 regressions pass on each"
+    ],
+    "validation": "Archive three OS reports and latency traces",
+    "status": "pending"
+  }
+]

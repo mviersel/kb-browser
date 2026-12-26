@@ -1,0 +1,220 @@
+{
+  "nodes": [
+    {
+      "id": "ui",
+      "name": "Native shell",
+      "process": "browser",
+      "trust": "privileged",
+      "component": "shell"
+    },
+    {
+      "id": "broker",
+      "name": "Chrome profile broker",
+      "process": "browser",
+      "trust": "privileged",
+      "component": "engine"
+    },
+    {
+      "id": "doc",
+      "name": "Web document",
+      "process": "renderer[N]",
+      "trust": "untrusted",
+      "component": "engine"
+    },
+    {
+      "id": "agent",
+      "name": "Isolated hint agent",
+      "process": "renderer[N]",
+      "trust": "untrusted",
+      "component": "page"
+    },
+    {
+      "id": "ext",
+      "name": "Extension background or worker",
+      "process": "extension renderer[N]",
+      "trust": "permission-limited",
+      "component": "addons"
+    },
+    {
+      "id": "script",
+      "name": "Content script isolated world",
+      "process": "renderer[N]",
+      "trust": "permission-limited",
+      "component": "addons"
+    },
+    {
+      "id": "net",
+      "name": "Network service",
+      "process": "utility",
+      "trust": "restricted",
+      "component": "engine"
+    },
+    {
+      "id": "gpu",
+      "name": "Viz and GPU",
+      "process": "GPU",
+      "trust": "restricted",
+      "component": "engine"
+    },
+    {
+      "id": "host",
+      "name": "OS services",
+      "process": "OS",
+      "trust": "system",
+      "component": "os"
+    },
+    {
+      "id": "installer",
+      "name": "Signed updater",
+      "process": "installer",
+      "trust": "elevated when required",
+      "component": "updates"
+    }
+  ],
+  "edges": [
+    {
+      "source": "ui",
+      "target": "broker",
+      "channel": "UI thread",
+      "operation": "navigate or install",
+      "guard": "resolve profile and gesture",
+      "privileged": true
+    },
+    {
+      "source": "broker",
+      "target": "ui",
+      "channel": "observer",
+      "operation": "publish snapshot",
+      "guard": "escape titles and URLs",
+      "privileged": false
+    },
+    {
+      "source": "broker",
+      "target": "doc",
+      "channel": "Chromium IPC",
+      "operation": "commit and focus",
+      "guard": "site and document binding",
+      "privileged": false
+    },
+    {
+      "source": "doc",
+      "target": "broker",
+      "channel": "Mojo",
+      "operation": "request navigation",
+      "guard": "validate origin scheme and activation",
+      "privileged": true
+    },
+    {
+      "source": "broker",
+      "target": "agent",
+      "channel": "frame IPC",
+      "operation": "enumerate or activate",
+      "guard": "active document and nonce",
+      "privileged": false
+    },
+    {
+      "source": "agent",
+      "target": "broker",
+      "channel": "frame IPC",
+      "operation": "return bounded hint IDs",
+      "guard": "reject stale frame or unsolicited action",
+      "privileged": true
+    },
+    {
+      "source": "doc",
+      "target": "agent",
+      "channel": "shared DOM",
+      "operation": "expose elements",
+      "guard": "treat geometry and strings as hostile",
+      "privileged": false
+    },
+    {
+      "source": "doc",
+      "target": "script",
+      "channel": "shared DOM",
+      "operation": "expose content",
+      "guard": "no authority from DOM",
+      "privileged": false
+    },
+    {
+      "source": "script",
+      "target": "ext",
+      "channel": "extension messaging",
+      "operation": "send data",
+      "guard": "validate sender and schema",
+      "privileged": false
+    },
+    {
+      "source": "ext",
+      "target": "broker",
+      "channel": "extension API",
+      "operation": "request grants or actions",
+      "guard": "profile host permissions and user consent",
+      "privileged": true
+    },
+    {
+      "source": "broker",
+      "target": "ext",
+      "channel": "extension events",
+      "operation": "deliver request events",
+      "guard": "filter permissions and private scope",
+      "privileged": false
+    },
+    {
+      "source": "broker",
+      "target": "net",
+      "channel": "Mojo",
+      "operation": "configure request contexts",
+      "guard": "profile partition and TLS policy",
+      "privileged": true
+    },
+    {
+      "source": "doc",
+      "target": "net",
+      "channel": "URLLoaderFactory",
+      "operation": "fetch resource",
+      "guard": "scoped factory and network policy",
+      "privileged": false
+    },
+    {
+      "source": "doc",
+      "target": "gpu",
+      "channel": "compositor IPC",
+      "operation": "submit frame",
+      "guard": "validate resources",
+      "privileged": false
+    },
+    {
+      "source": "gpu",
+      "target": "ui",
+      "channel": "Viz surface",
+      "operation": "display frame",
+      "guard": "clip to content bounds",
+      "privileged": false
+    },
+    {
+      "source": "broker",
+      "target": "host",
+      "channel": "native API",
+      "operation": "save credential or open file",
+      "guard": "OS store or user confirmation",
+      "privileged": true
+    },
+    {
+      "source": "broker",
+      "target": "installer",
+      "channel": "local handoff",
+      "operation": "stage upgrade",
+      "guard": "verify signature version and target again",
+      "privileged": true
+    },
+    {
+      "source": "installer",
+      "target": "host",
+      "channel": "package API",
+      "operation": "replace binary",
+      "guard": "fixed destinations and OS authorization",
+      "privileged": true
+    }
+  ]
+}

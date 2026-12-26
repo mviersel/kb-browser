@@ -1,0 +1,336 @@
+[
+  {
+    "id": "shell",
+    "name": "Window and chrome",
+    "layer": "shell",
+    "responsibility": "Present accessible tabs, menus, prompts and content host",
+    "dependencies": [
+      "input",
+      "palette",
+      "actions",
+      "engine",
+      "os"
+    ],
+    "interfaces": [
+      "present",
+      "focusContent"
+    ],
+    "requirements": [
+      "UX",
+      "DESK",
+      "WEB"
+    ],
+    "tests": [
+      "focus round trip",
+      "pointer parity"
+    ],
+    "risks": [
+      "stolen accelerators"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "palette",
+    "name": "Palette coordinator",
+    "layer": "interaction",
+    "responsibility": "Cancel old queries and merge scoped providers",
+    "dependencies": [
+      "rank",
+      "actions",
+      "state"
+    ],
+    "interfaces": [
+      "query",
+      "accept"
+    ],
+    "requirements": [
+      "PAL",
+      "DATA",
+      "EXT"
+    ],
+    "tests": [
+      "stale result suppression"
+    ],
+    "risks": [
+      "private result leak"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "rank",
+    "name": "Matcher",
+    "layer": "interaction",
+    "responsibility": "Score immutable candidates deterministically",
+    "dependencies": [],
+    "interfaces": [
+      "score"
+    ],
+    "requirements": [
+      "PAL"
+    ],
+    "tests": [
+      "golden rankings"
+    ],
+    "risks": [
+      "latency on large history"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "input",
+    "name": "Mode and key router",
+    "layer": "interaction",
+    "responsibility": "Resolve focus, chords and passthrough per window",
+    "dependencies": [
+      "actions",
+      "state"
+    ],
+    "interfaces": [
+      "route",
+      "reset"
+    ],
+    "requirements": [
+      "KEY",
+      "UX"
+    ],
+    "tests": [
+      "IME and prefix conflicts"
+    ],
+    "risks": [
+      "swallowed input"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "actions",
+    "name": "Command registry",
+    "layer": "interaction",
+    "responsibility": "Check context and dispatch typed intents",
+    "dependencies": [
+      "page",
+      "state",
+      "policy"
+    ],
+    "interfaces": [
+      "register",
+      "execute",
+      "available"
+    ],
+    "requirements": [
+      "UX",
+      "KEY",
+      "EXT"
+    ],
+    "tests": [
+      "same handler across surfaces"
+    ],
+    "risks": [
+      "stale authority"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "page",
+    "name": "Page controller",
+    "layer": "interaction",
+    "responsibility": "Coordinate document-scoped hints, selection and find",
+    "dependencies": [
+      "engine",
+      "policy"
+    ],
+    "interfaces": [
+      "beginHints",
+      "activate",
+      "cancel"
+    ],
+    "requirements": [
+      "PAGE",
+      "SAFE"
+    ],
+    "tests": [
+      "frame replacement"
+    ],
+    "risks": [
+      "spoofed targets"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "state",
+    "name": "Browser application",
+    "layer": "application",
+    "responsibility": "Project tab, workspace and navigation state; coordinate profile services and settings",
+    "dependencies": [
+      "engine",
+      "policy"
+    ],
+    "interfaces": [
+      "snapshot",
+      "navigate",
+      "activateTab",
+      "restore"
+    ],
+    "requirements": [
+      "DATA",
+      "WEB",
+      "PAL"
+    ],
+    "tests": [
+      "restore and duplicate tabs"
+    ],
+    "risks": [
+      "divergent tab models"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "policy",
+    "name": "Permission checks",
+    "layer": "application",
+    "responsibility": "Restrict intents and defer grants to Chromium",
+    "dependencies": [
+      "engine"
+    ],
+    "interfaces": [
+      "authorize",
+      "requestGrant"
+    ],
+    "requirements": [
+      "SAFE",
+      "EXT",
+      "PRIV"
+    ],
+    "tests": [
+      "denied origins"
+    ],
+    "risks": [
+      "confused deputy"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "engine",
+    "name": "Chrome integration",
+    "layer": "chromium",
+    "responsibility": "Bind native content, profile services, extensions and lifecycle",
+    "dependencies": [],
+    "interfaces": [
+      "observe",
+      "attach",
+      "request",
+      "profileServices"
+    ],
+    "requirements": [
+      "WEB",
+      "EXT",
+      "SAFE",
+      "DATA"
+    ],
+    "tests": [
+      "process crash recovery"
+    ],
+    "risks": [
+      "internal API drift"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "addons",
+    "name": "Extension provisioning",
+    "layer": "application",
+    "responsibility": "Manage verified packages, uBO defaults and removal record",
+    "dependencies": [
+      "engine",
+      "policy",
+      "updates"
+    ],
+    "interfaces": [
+      "installDefault",
+      "reconcile",
+      "remove"
+    ],
+    "requirements": [
+      "BLOCK",
+      "EXT"
+    ],
+    "tests": [
+      "upgrade with removal"
+    ],
+    "risks": [
+      "component privilege"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "updates",
+    "name": "Release verification",
+    "layer": "platform",
+    "responsibility": "Verify release metadata and hand off atomic installation",
+    "dependencies": [
+      "os"
+    ],
+    "interfaces": [
+      "verify",
+      "stage"
+    ],
+    "requirements": [
+      "PATCH",
+      "BLOCK"
+    ],
+    "tests": [
+      "wrong signer and rollback"
+    ],
+    "risks": [
+      "key compromise"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "os",
+    "name": "Desktop services",
+    "layer": "platform",
+    "responsibility": "Map accelerators, storage and packaging to OS facilities",
+    "dependencies": [],
+    "interfaces": [
+      "primaryModifier",
+      "secretStore"
+    ],
+    "requirements": [
+      "DESK",
+      "SAFE"
+    ],
+    "tests": [
+      "keychain locked"
+    ],
+    "risks": [
+      "platform divergence"
+    ],
+    "status": "proposed"
+  },
+  {
+    "id": "startup",
+    "name": "Application bootstrap",
+    "layer": "shell",
+    "responsibility": "Wire window and per-profile startup and upgrade hooks",
+    "dependencies": [
+      "shell",
+      "addons",
+      "updates"
+    ],
+    "interfaces": [
+      "startProfile"
+    ],
+    "requirements": [
+      "BLOCK",
+      "PATCH",
+      "DESK"
+    ],
+    "tests": [
+      "profile startup order"
+    ],
+    "risks": [
+      "unfiltered first load"
+    ],
+    "status": "proposed"
+  }
+]
