@@ -33,6 +33,7 @@ tls.listen(0, '127.0.0.1');
 await once(tls, 'listening');
 const baseline = JSON.parse(readFileSync('/baseline.json'));
 const trial = existsSync('/old.crx');
+const candidate = process.env.KB_CANDIDATE === '1';
 const graphical = process.env.DISPLAY === ':90';
 let listVersion = 1;
 const served = [];
@@ -60,8 +61,15 @@ function stage(path, version) {
   }));
 }
 if (trial) stage('/old.crx', '1.77.4');
+if (candidate) {
+  const dir = '/opt/helium/extensions';
+  const descriptor = JSON.parse(readFileSync(`${dir}/${baseline.extension_id}.json`));
+  assert.deepEqual(descriptor, {external_crx:'ubo.crx', external_version:'1.78.2'});
+  const bytes = readFileSync(`${dir}/ubo.crx`);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), baseline.fixtures['1.78.2'].sha256);
+}
 function launch(profile = 'test-profile') {
-  const child = spawn('/opt/helium/helium-wrapper', [
+  const child = spawn(candidate ? '/opt/helium/helium' : '/opt/helium/helium-wrapper', [
     ...(graphical ? ['--ozone-platform=x11'] : ['--headless']),
     '--no-first-run', `--user-data-dir=/tmp/${profile}`,
     '--remote-debugging-pipe', 'about:blank'
@@ -197,7 +205,7 @@ try {
   });
   console.log('Renderer [NoNewPrivs, Seccomp]:', JSON.stringify(flags));
   const extensions = await page('chrome://extensions/', `chrome.developerPrivate.getExtensionsInfo(
-    {includeDisabled:true}).then(list => ${trial} && !list.some(x => x.id === '${baseline.extension_id}')
+    {includeDisabled:true}).then(list => ${trial || candidate} && !list.some(x => x.id === '${baseline.extension_id}')
       ? null : list.map(e => ({
       name:e.name, version:e.version, id:e.id, state:e.state, location:e.location,
       mustRemainInstalled:e.mustRemainInstalled, userMayModify:e.userMayModify
@@ -209,11 +217,16 @@ try {
   assert(flags.length >= 2 && flags.every(([priv, mode]) => priv === '1' && mode === '2'));
   const component = extensions.find(e => e.location === 'HELIUM_COMPONENT' && e.name === 'uBlock Origin');
   const external = extensions.find(e => e.id === baseline.extension_id);
-  assert.equal(Boolean(external), trial);
+  assert.equal(Boolean(external), trial || candidate);
+  if (candidate) {
+    assert(!component, 'Candidate still includes the mandatory component');
+    assert.equal(extensions.filter(e => e.name === 'uBlock Origin').length, 1);
+    assert.equal(external.userMayModify, true);
+  }
   const ubo = external ?? component;
   assert.equal(ubo?.state, 'ENABLED');
   if (external) {
-    assert.equal(external.version, '1.77.4');
+    assert.equal(external.version, candidate ? '1.78.2' : '1.77.4');
     assert.equal(external.mustRemainInstalled, false);
     if (component?.state === 'ENABLED') {
       const state = await page('chrome://extensions/', `(async () => {

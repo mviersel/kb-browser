@@ -3,11 +3,15 @@ set -euo pipefail
 engine=${1:?Pass the verified extracted Helium directory}
 root=$(cd "$(dirname "$0")/.." && pwd)
 mounts=()
-if [[ $# == 3 ]]; then
+if [[ $# == 2 && $2 == --candidate ]]; then
+  [[ -x "$engine/helium" && -f "$engine/args.gn" ]] || { echo "Expected compiled output directory" >&2; exit 2; }
+  grep -qx 'safe_browsing_mode=1' "$engine/args.gn" || { echo "Desktop Safe Browsing setting missing" >&2; exit 2; }
+  mounts=(--setenv KB_CANDIDATE 1)
+elif [[ $# == 3 ]]; then
   [[ -d "$engine/extensions" ]] || { echo "Create an empty extensions/ mount point in the lab extract" >&2; exit 2; }
   mounts=(--ro-bind "$2" /old.crx --ro-bind "$3" /new.crx --tmpfs /opt/helium/extensions)
 elif [[ $# != 1 ]]; then
-  echo 'usage: probe-engine.sh EXTRACTED_DIR [OLD_CRX NEW_CRX]' >&2
+  echo 'usage: probe-engine.sh ENGINE_DIR [OLD_CRX NEW_CRX | --candidate]' >&2
   exit 2
 fi
 if [[ -n ${KB_XVFB:-} ]]; then
@@ -32,7 +36,7 @@ timeout 120 bwrap --die-with-parent --new-session --unshare-all --clearenv \
       mkdir /tmp/.X11-unix
       export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
       /Xvfb "$DISPLAY" -nolisten tcp -screen 0 1280x900x24 &
-      mkdir -p /tmp/.pki/nssdb
+      mkdir -p /tmp/.pki/nssdb /tmp/.local/share/icons/hicolor
       certutil -N -d sql:/tmp/.pki/nssdb --empty-password
       openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
         -config /dev/null -subj /CN=lists.test -addext subjectAltName=DNS:lists.test \

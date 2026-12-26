@@ -74,5 +74,14 @@ Archive final GN arguments, compiler and source hashes, patch logs and build ID.
 Verify sandbox, default single blocker before first navigation, uninstall persistence
 across engine upgrade, and real malicious-site and download protection using
 approved benign test fixtures. Mode 1 alone cannot verify endpoint behavior.
-Run the [M1 matrix](proof.md) on the candidate. The existing offline probe assumes
-the stock binary layout and two-package comparison; do not treat it as a release test.
+Run the [M1 matrix](proof.md) on the candidate. For an initial offline check:
+
+```bash
+bash scripts/probe-engine.sh "$vendor/build/src/out/Default" --candidate
+```
+
+This mode uses the compiled executable and its own read-only `extensions/` directory.
+It checks the GN setting and package bytes and requires exactly one user-modifiable
+full uBO, with no mandatory component. It does not substitute a package or disable a
+duplicate. Set `KB_XVFB` as in the [graphical protocol](linux-results.md) to include
+the list-refresh fixture. This does not prove first-navigation timing or live protection.
