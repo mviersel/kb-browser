@@ -1,0 +1,161 @@
+--- a/chrome/browser/extensions/user_script_listener.cc
++++ b/chrome/browser/extensions/user_script_listener.cc
+@@ -7,6 +7,7 @@
+ #include <memory>
+
+ #include "base/functional/bind.h"
++#include "base/timer/timer.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/extensions/chrome_content_browser_client_extensions_part.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -14,6 +15,9 @@
+ #include "content/public/browser/navigation_handle.h"
+ #include "content/public/browser/navigation_throttle.h"
+ #include "content/public/browser/navigation_throttle_registry.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/browser/api/web_request/extension_web_request_event_router.h"
++#include "extensions/browser/extension_prefs.h"
+ #include "extensions/browser/extension_system.h"
+ #include "extensions/browser/scripting_utils.h"
+ #include "extensions/browser/user_script_manager.h"
+@@ -28,6 +32,66 @@
+ using content::NavigationThrottle;
+
+ namespace extensions {
++
++namespace {
++
++// In the pinned uBO package, traffic.js registers its all-types blocking
++// headers listener only after the filters and request handler are ready.
++class BlockerStartupThrottle final : public NavigationThrottle {
++ public:
++  explicit BlockerStartupThrottle(content::NavigationThrottleRegistry& registry)
++      : NavigationThrottle(registry) {}
++
++  const char* GetNameForLogging() override { return "BlockerStartupThrottle"; }
++
++  ThrottleCheckResult WillStartRequest() override { return Check(); }
++  ThrottleCheckResult WillRedirectRequest() override { return Check(); }
++
++ private:
++  bool Ready() {
++    constexpr char kBlocker[] = "blockkimnmffmmiiiikgeeoohkcccoob";
++    auto* context = navigation_handle()->GetWebContents()->GetBrowserContext();
++    auto* prefs = ExtensionPrefs::Get(context);
++    if (prefs && (prefs->IsExternalExtensionUninstalled(kBlocker) ||
++                  prefs->HasDisableReason(kBlocker,
++                                          disable_reason::DISABLE_USER_ACTION))) {
++      return true;
++    }
++    auto* router = WebRequestEventRouter::Get(context);
++    return router &&
++           router->HasActiveBlockingListener(context, kBlocker,
++                                             "webRequest.onBeforeRequest") &&
++           router->HasActiveBlockingListener(context, kBlocker,
++                                             "webRequest.onHeadersReceived");
++  }
++
++  ThrottleCheckResult Check() {
++    if (!navigation_handle()->GetURL().SchemeIsHTTPOrHTTPS() || Ready()) {
++      return PROCEED;
++    }
++    deadline_ = base::TimeTicks::Now() + base::Seconds(10);
++    timer_.Start(FROM_HERE, base::Milliseconds(25), this,
++                 &BlockerStartupThrottle::Recheck);
++    return DEFER;
++  }
++
++  void Recheck() {
++    if (Ready()) {
++      timer_.Stop();
++      Resume();
++      return;
++    }
++    if (base::TimeTicks::Now() >= deadline_) {
++      timer_.Stop();
++      CancelDeferredNavigation(CANCEL);
++    }
++  }
++
++  base::TimeTicks deadline_;
++  base::RepeatingTimer timer_;
++};
++
++}  // namespace
+
+ class UserScriptListener::Throttle : public NavigationThrottle {
+  public:
+@@ -98,6 +162,12 @@
+
+ void UserScriptListener::CreateAndAddNavigationThrottle(
+     content::NavigationThrottleRegistry& registry) {
++  auto& handle = registry.GetNavigationHandle();
++  if (handle.IsInMainFrame() &&
++      Profile::FromBrowserContext(handle.GetWebContents()->GetBrowserContext())
++          ->IsRegularProfile()) {
++    registry.AddThrottle(std::make_unique<BlockerStartupThrottle>(registry));
++  }
+   if (!ShouldDelayRequest(registry.GetNavigationHandle().GetURL())) {
+     return;
+   }
+--- a/extensions/browser/api/web_request/extension_web_request_event_router.h
++++ b/extensions/browser/api/web_request/extension_web_request_event_router.h
+@@ -376,6 +376,12 @@
+   // ExtraInfoSpec::SECURITY_INFO set.
+   bool HasAnySecurityInfoListener(content::BrowserContext* browser_context);
+
++  // Only count active registrations covering all resource types. A frame-only
++  // prefetch listener, for example, says nothing about script interception.
++  bool HasActiveBlockingListener(content::BrowserContext* browser_context,
++                                 const ExtensionId& extension_id,
++                                 const std::string& event_name) const;
++
+   // Called when a BrowserContext is being destroyed.
+   void OnBrowserContextShutdown(content::BrowserContext* browser_context);
+
+--- a/extensions/browser/api/web_request/extension_web_request_event_router.cc
++++ b/extensions/browser/api/web_request/extension_web_request_event_router.cc
+@@ -2887,6 +2887,28 @@
+   });
+ }
+
++bool WebRequestEventRouter::HasActiveBlockingListener(
++    content::BrowserContext* browser_context,
++    const ExtensionId& extension_id,
++    const std::string& event_name) const {
++  const auto context = data_.find(GetBrowserContextID(browser_context));
++  if (context == data_.end()) {
++    return false;
++  }
++  const auto& active = context->second.active_listeners;
++  const auto event = active.find(event_name);
++  if (event == active.end()) {
++    return false;
++  }
++  for (const auto& listener : event->second) {
++    if (listener->id.extension_id == extension_id && listener->IsBlocking() &&
++        listener->filter.types.empty()) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ size_t WebRequestEventRouter::GetListenerCountForTesting(
+     content::BrowserContext* browser_context,
+     const std::string& event_name) {
+--- a/chrome/browser/policy/chrome_browser_policy_connector.cc
++++ b/chrome/browser/policy/chrome_browser_policy_connector.cc
+@@ -388,9 +388,11 @@
+ #elif BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+   base::FilePath config_dir_path;
+   if (base::PathService::Get(chrome::DIR_POLICY_FILES, &config_dir_path)) {
++    // Blocking extensions read managed storage before allowing navigation.
++    // BEST_EFFORT may wait for that same navigation to finish at startup.
+     auto loader = std::make_unique<ConfigDirPolicyLoader>(
+         base::ThreadPool::CreateSequencedTaskRunner(
+-            {base::MayBlock(), base::TaskPriority::BEST_EFFORT}),
++            {base::MayBlock(), base::TaskPriority::USER_VISIBLE}),
+         config_dir_path, POLICY_SCOPE_MACHINE);
+     return std::make_unique<AsyncPolicyProvider>(GetSchemaRegistry(),
+                                                  std::move(loader));

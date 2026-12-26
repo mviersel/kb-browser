@@ -4,7 +4,7 @@
 packaging for production.** The offline experiment establishes an alternative for Linux.
 It does not clear the M1 gate. No production binary was built.
 
-## What ran
+## Stock Helium comparison
 
 Linux x86-64, kernel 7.3.9-2-cachyos, unprivileged user, Node 26.15.1 and Python 3.14.
 Helium 0.23.4.1 reported Chromium 159.0.8154.112, matching the first entry in Google's
@@ -47,7 +47,7 @@ unpacked extension or profile preference edit was used. Both copies initially lo
 stock Helium; the trial disabled the component through the extensions management API
 before exercising the external copy. Fresh directories demonstrated the duplicate again.
 
-[The candidate patch](../../engine/patches/0001-skip-component-ubo.patch) removes the
+[The earlier Helium patch](../../engine/patches/0001-skip-component-ubo.patch) removes the
 unconditional registration. A follow-up check found that `fixups-component-setup.patch`
 changed the context after the initial test. The corrected patch applies to the pinned
 Chromium file after all three Helium patches touching that file and preserves
@@ -81,6 +81,55 @@ fixture certificate. The unrelated self-signed script still failed with
   [definition](https://github.com/chromium/chromium/blob/320e043c27115e490236803d38a3bac84239eff5/components/safe_browsing/buildflags.gni)
   identifies mode 1 as full desktop support. Vendor service substitutions may
   independently affect protection. Sandbox results alone cannot clear this risk.
+
+## Compiled Chromium candidate
+
+The [narrow build](linux-build.md) linked Chromium 159.0.8154.112 locally on Linux
+x86-64. The initial MV2 build took 3h02m26s for 57,919 steps with four jobs.
+Incremental rebuilds added the [startup fix](../../engine/patches/0002-wait-for-blocker.patch).
+Final local `chrome` SHA-256:
+`ecdedaf2d6d2ca03f13298a7d1e37eb768c968895dc0c4144a8adb81d345d283`.
+This identifies one lab executable. Desktop Safe Browsing mode 1 still needs
+runtime checks for site and download protection.
+
+Before the fix, the first matching script on restart reached the server in both
+headless and graphical runs. The same script was blocked after initialization.
+The pinned uBO registers a frame-only prefetch listener early. The throttle waits
+for active blocking registrations without resource-type restrictions for both
+`onBeforeRequest` and `onHeadersReceived`. The Linux policy loader also runs at
+user-visible priority to let managed storage initialize during deferred navigation.
+
+Scope: regular-profile HTTP(S) main-frame starts and redirects. A ten-second
+timeout cancels navigation; explicit user disable or removal allows browsing.
+This depends on uBO implementation details. Test missing packages, timeout UX,
+fresh-install default-list blocking and profile types separately. The test covers
+a script in the first fixture page after restart, not every background request.
+
+### Candidate observations
+
+One headless and two sequential Xvfb runs passed on the final binary. Each used
+fresh data and the read-only staged package. Sandbox, renderer, cross-site iframe
+and invalid TLS checks matched the comparison above. Exactly one full uBO 1.78.2
+was enabled and user-modifiable, with MV2 and `webRequestBlocking`.
+
+| Fixture | Result |
+|---|---|
+| Custom rule | Baseline / filtered / cleared script hits: 1 / 0 / 1 |
+| Restart with rule saved | First matching script and later control both blocked, zero hits in all runs. Observed readiness 2283 / 2337 / 2353 ms |
+| Manual HTTPS subscription refresh (Xvfb) | Three revisions produced 1 / 0 / 1 script hits in both runs |
+| User choice | Disabled across restart; enabled in a separate fresh directory. Removal persisted across restart in both graphical runs. Navigation worked after disable and removal |
+
+### Restricted live check
+
+Separate signed-out Xvfb sessions used ephemeral profiles, private network namespaces,
+allowlisted HTTPS relays and normal certificate validation. MDN's JavaScript page
+rendered with uBO enabled. The Dark Reader listing (`eimadpbcbfnmbkopoojfekhnkhdbieeh`)
+and, on the final build, the [Store homepage](https://chromewebstore.google.com/?hl=en)
+redirected to Google consent. After **Reject all**, the consent fetch returned HTTP
+200 but the page asked to repeat the choice. A `play.google.com` request was
+blocked by the client. Causality is unknown. Compare with a stock browser on
+the same network before attributing this to Google, the lab or the candidate.
+No Store install, permissions or update result was obtained.
 
 ## Reproduce offline tests
 

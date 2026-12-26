@@ -48,12 +48,30 @@
     "status": "active"
   },
   {
+    "id": "build",
+    "milestone": "M1",
+    "title": "Compile Linux research candidate",
+    "description": "Build Chromium with MV2 and blocker startup patches and stage the verified full uBO package",
+    "dependencies": ["design"],
+    "components": ["engine", "addons"],
+    "requirements": ["WEB", "BLOCK"],
+    "priority": "P0",
+    "mandatory": true,
+    "acceptance": [
+      "Local build links chrome with desktop Safe Browsing mode 1 and launches with one removable full uBO"
+    ],
+    "validation": "Run build-linux.sh check and build, then probe-engine.sh with --candidate",
+    "evidence": "docs/engine/linux-results.md",
+    "status": "done"
+  },
+  {
     "id": "isolation",
     "milestone": "M1",
     "title": "Qualify native engine",
     "description": "Launch isolated profiles with stock security",
     "dependencies": [
-      "pin"
+      "pin",
+      "build"
     ],
     "components": [
       "engine",
@@ -70,6 +88,8 @@
       "Modern site renders; cross-site frames separated; sandbox active; invalid TLS refused"
     ],
     "validation": "Capture process, network and security reports",
+    "evidence": "docs/engine/linux-results.md",
+    "progress": "Offline sandbox, cross-site and TLS checks passed. MDN rendered. Review network destinations and verify security services on a disposable host.",
     "status": "pending"
   },
   {
@@ -94,7 +114,9 @@
       "Action, worker wake, content script, denial, update and profile isolation observed"
     ],
     "validation": "Record IDs, versions, consent and post-restart behavior",
-    "status": "pending"
+    "evidence": "docs/engine/linux-results.md",
+    "progress": "Signed-out consent failed after Reject all in the restricted lab. Retry on a disposable graphical host; neither extension installed.",
+    "status": "blocked"
   },
   {
     "id": "block",
@@ -117,7 +139,9 @@
     "acceptance": [
       "MV2 background and blocking API work; list refresh changes traffic; disable and removal persist"
     ],
-    "validation": "Run controlled request fixture and upgrade profile",
+    "validation": "Check first navigation on fresh install and restart, scheduled list updates, package update and engine upgrade",
+    "evidence": "docs/engine/linux-results.md",
+    "progress": "Candidate blocked the first matching script on restart. Manual HTTPS list refresh changed traffic. Disable and removal persisted. Upgrade and scheduled refresh remain open.",
     "status": "pending"
   },
   {

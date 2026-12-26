@@ -9,8 +9,11 @@ flowchart TB
   n_design["M0 Reviewable design"]
   n_pin["M1 Select Linux baseline"]
   n_design --> n_pin
+  n_build["M1 Compile Linux research candidate"]
+  n_design --> n_build
   n_isolation["M1 Qualify native engine"]
   n_pin --> n_isolation
+  n_build --> n_isolation
   n_store["M1 Exercise store lifecycle"]
   n_isolation --> n_store
   n_block["M1 Prove full blocker"]

@@ -24,5 +24,5 @@ class Contracts(unittest.TestCase):
     def test_readiness_with_bidirectional_runtime(self):
         c, t, r, req = load()
         for task in t:
-            task["status"] = "done" if task["id"] in {"design", "pin", "isolation"} else "pending"
+            task["status"] = "done" if task["id"] in {"design", "pin", "build", "isolation"} else "pending"
         self.assertEqual(set(validate(c, t, r, req)), {"store", "block"})

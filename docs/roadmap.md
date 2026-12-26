@@ -9,7 +9,7 @@ Run `python3 scripts/validate.py` for the live frontier. Mark done only with evi
 | Stage | Tasks in dependency order | Exit |
 |---|---|---|
 | M0 Design | `design` | Reviewable source package. No product approval implied. |
-| M1 Qualification | `pin` → `isolation` → (`store` and `block`) → `gate` | Reviewer accepts a maintained, secure, updateable distribution |
+| M1 Qualification | (`pin` and `build`) → `isolation` → (`store` and `block`) → `gate` | Reviewer accepts a maintained, secure, updateable distribution |
 | M2 Native window | `window` | Native navigation and independent tabs with focus recovery |
 | M3 Interaction | `registry` → `modes` | Shared actions and editable-safe bindings |
 | M4 Palette | `match` → `choose` | Search tabs, commands, URLs and web; preserve tab count on switch |
@@ -19,8 +19,7 @@ Run `python3 scripts/validate.py` for the live frontier. Mark done only with evi
 | M8 Release | `desktop` | Native CI and signed upgrades across all three targets |
 
 M5 and M6 can proceed concurrently after `choose`. M7 joins `profiles` and `hints`;
-M8 waits for `providers` and `bundle`. M1 is deliberately serial before any UI work
-except independent Store and blocker checks. Failure keeps `gate` open.
+M8 waits for `providers` and `bundle`. M1 must pass before UI work.
 
 ## Proposed first version: v0.1 Linux developer preview
 
@@ -44,12 +43,11 @@ Defer built-in hints and visual selection to M5, richer persistence and search
 providers to M6, custom extension management to M7 and cross-platform release
 qualification to M8. Do not recommend the preview for daily browsing.
 
-## Next change
+## M1 task list · 2026-12-26
 
-1. Peer-review [the Linux results](engine/linux-results.md), including the independently
-   corroborated signer, baseline and the component removal constraint.
-2. Confirm [the pins](../engine/baseline.json) remain current. Prepare an isolated
-   graphical host for the [live proof](engine/proof.md).
-3. After peer verification mark `pin` done and regenerate/check graphs. Run `isolation`
-   before exposing this profile to untrusted sites. Store observations and blocker
-   experiments must use separate disposable fixtures.
+- [x] `build`: compile and launch the Linux Chromium research candidate with one removable full uBO.
+- [ ] `pin` (active): peer-check [pins](../engine/baseline.json), signer and [Linux evidence](engine/linux-results.md).
+- [ ] `isolation`: finish the [live proof](engine/proof.md) on a disposable graphical host, including endpoint and download protection checks.
+- [ ] `store` (blocked): resolve the signed-out consent error, then qualify two MV3 extensions through installation, permission changes and updates.
+- [ ] `block`: extend the passing restart and manual list tests to fresh-install traffic, scheduled refresh, independent package updates and an engine upgrade.
+- [ ] `gate`: record reviewer decision before starting `window`.

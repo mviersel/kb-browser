@@ -34,8 +34,8 @@ bash scripts/build-linux.sh check "$vendor"
 ```
 
 The script checks both Git revisions, clean trees and Chromium version against
-[baseline.json](../../engine/baseline.json). It downloads the four affected upstream
-files and verifies that the MV2 patch applies without fuzz, with desktop Safe Browsing
+[baseline.json](../../engine/baseline.json). It downloads the eight affected upstream
+files and verifies that both patches apply without fuzz, with desktop Safe Browsing
 requested in [linux.gn](../../engine/linux.gn).
 This ran successfully on 2026-12-26. It does not check every translation unit.
 
@@ -56,16 +56,18 @@ KB_JOBS=4 bash scripts/build-linux.sh build "$vendor" "$lab/uBlock0_1.78.2.chrom
 ```
 
 The pinned Helium tooling retrieves the base and Linux archives using curl. Both
-SHA-256 digests are also checked against the project pins. Only the Ungoogled
-Chromium MV2 patch is applied. The remaining vendor series, branding, pruning,
+SHA-256 digests are also checked against the project pins. Apply the Ungoogled
+Chromium MV2 patch and the [startup throttle](../../engine/patches/0002-wait-for-blocker.patch).
+The remaining vendor series, branding, pruning,
 domain substitutions and component provisioning are excluded. This retains
 upstream Chromium defaults, which require a separate privacy and endpoint review.
 Unrar stays excluded per vendor licensing choices. A fresh build requires an
 absent `build/control` directory. For an interrupted compile on a trusted tree,
 use `resume` in place of `build`; it checks the cached archives and presence of
-the MV2 patch but does not authenticate local edits. On success the script stages
+both patches but does not authenticate local edits. On success the script stages
 the hash-checked test CRX and descriptor under `build/control/out/Default/extensions/`.
-Use a separate package review and signed updater before shipping.
+Repeated staging accepts only the identical package and descriptor. Use a separate
+package review and signed updater before shipping.
 
 The original full-series build failed at `chrome/browser/safe_browsing/BUILD.gn:163`.
 Vendor patches guarded required declarations with `if (false)` and the pruning
@@ -89,4 +91,5 @@ This mode uses the compiled executable and its own read-only `extensions/` direc
 It checks the GN setting and package bytes and requires exactly one user-modifiable
 full uBO, with no mandatory component. It does not substitute a package or disable a
 duplicate. Set `KB_XVFB` as in the [graphical protocol](linux-results.md) to include
-the list-refresh fixture. This does not prove first-navigation timing or live protection.
+the list-refresh fixture and removal checks. The first matching script on restart
+is tested separately from fresh-install traffic and live protection, which remain open.

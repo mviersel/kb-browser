@@ -5,7 +5,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 mode=${1:?usage: build-linux.sh check|build|resume HELIUM_LINUX_DIR [UBO_CRX]}
 vendor=$(realpath -e "${2:?missing helium-linux checkout}")
 base=$vendor/helium-chromium
-patchfile=$base/patches/ungoogled-chromium/extensions-manifestv2.patch
+patches=("$base/patches/ungoogled-chromium/extensions-manifestv2.patch"
+         "$root/engine/patches/0002-wait-for-blocker.patch")
 pin() {
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
     "$root/engine/baseline.json" "$1"
@@ -22,18 +23,20 @@ check_repo "$base" "$(pin helium_commit)"
 grep -qx 'safe_browsing_mode = 1' "$root/engine/linux.gn" || die "Desktop Safe Browsing required"
 
 if [[ $mode == check ]]; then
-  # Apply the complete MV2 delta to pristine upstream files, without a full checkout.
+  # Apply the candidate's patch series without a full checkout.
   work=$(mktemp -d "${TMPDIR:-/tmp}/kb-patch.XXXXXXXX")
   trap 'rm -rf -- "$work"' EXIT
   commit=$(pin chromium_commit)
   while read -r file; do
-    [[ $file =~ ^(chrome|extensions)/[a-zA-Z0-9_/]+\.cc$ ]] || die "Unexpected source path"
+    [[ $file =~ ^(chrome|extensions)/[a-zA-Z0-9_/]+\.(cc|h)$ ]] || die "Unexpected source path"
     mkdir -p "$work/$(dirname "$file")"
     curl --proto '=https' -fsS "https://raw.githubusercontent.com/chromium/chromium/$commit/$file" \
       -o "$work/$file"
-  done < <(sed -n 's|^--- a/||p' "$patchfile")
-  patch -d "$work" --batch --forward --fuzz=0 -p1 < "$patchfile"
-  echo "MV2 and desktop mode check passed; no compilation performed."
+  done < <(sed -n 's|^--- a/||p' "${patches[@]}" | sort -u)
+  for patchfile in "${patches[@]}"; do
+    patch -d "$work" --batch --forward --fuzz=0 -p1 < "$patchfile"
+  done
+  echo "MV2, blocker startup and desktop mode checks passed; no compilation performed."
   exit 0
 fi
 
@@ -53,11 +56,21 @@ if hashlib.sha256(data).hexdigest() != pin['fixtures'][version]['sha256']:
     raise SystemExit('Wrong uBO fixture')
 if sys.argv[3]:
     directory = pathlib.Path(sys.argv[3]) / 'extensions'
-    directory.mkdir()
-    (directory / 'ubo.crx').write_bytes(data)
-    (directory / (pin['extension_id'] + '.json')).write_text(json.dumps({
+    descriptor = json.dumps({
         'external_crx': 'ubo.crx', 'external_version': version
-    }))
+    }).encode()
+    files = {'ubo.crx': data, pin['extension_id'] + '.json': descriptor}
+    if directory.exists():
+        if directory.is_symlink() or set(p.name for p in directory.iterdir()) != set(files):
+            raise SystemExit('Unexpected contents of extensions directory')
+        for name, expected in files.items():
+            path = directory / name
+            if path.is_symlink() or path.read_bytes() != expected:
+                raise SystemExit(f'Unexpected file: {name}')
+    else:
+        directory.mkdir()
+        for name, content in files.items():
+            (directory / name).write_bytes(content)
 PY
 }
 stage_blocker ''
@@ -79,10 +92,14 @@ for name, expected in pin['source_sha256'].items():
 PY
 if [[ $mode == build ]]; then
   "$base/utils/downloads.py" unpack "${inputs[@]}" "$src"
-  patch -d "$src" --batch --forward --fuzz=0 -p1 < "$patchfile"
-else
-  patch -d "$src" --dry-run --batch -R --fuzz=0 -p1 < "$patchfile"
 fi
+for patchfile in "${patches[@]}"; do
+  if [[ $mode == build ]]; then
+    patch -d "$src" --batch --forward --fuzz=0 -p1 < "$patchfile"
+  else
+    patch -d "$src" --dry-run --force -R --fuzz=0 -p1 < "$patchfile"
+  fi
+done
 cd "$src"
 ./buildtools/linux64/gn gen out/Default --fail-on-unused-args --args="$(cat "$root/engine/linux.gn")"
 export SISO_PATH=$src/third_party/siso/cipd/siso

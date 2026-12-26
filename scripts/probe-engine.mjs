@@ -127,7 +127,10 @@ async function evaluate(sessionId, expression) {
     if (result.value != null) return result.value;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  throw Error(`evaluation timeout: ${expression.slice(0, 100)}`);
+  const {result} = await call('Runtime.evaluate', {
+    expression: '[location.href,document.title,document.readyState]', returnByValue:true
+  }, sessionId);
+  throw Error(`evaluation timeout: ${expression.slice(0, 100)} at ${JSON.stringify(result.value)}`);
 }
 async function open(url) {
   const {targetId} = await call('Target.createTarget', {url});
@@ -136,6 +139,24 @@ async function open(url) {
 }
 async function page(url, expression) {
   return evaluate(await open(url), expression);
+}
+async function waitForBlocker(id) {
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    const {targetInfos} = await call('Target.getTargets');
+    const background = targetInfos.find(t => t.type === 'background_page' &&
+      t.url === `chrome-extension://${id}/background.html`);
+    if (background) {
+      const {sessionId} = await call('Target.attachToTarget', {
+        targetId: background.targetId, flatten:true
+      });
+      await evaluate(sessionId, 'self.µBlock?.readyToFilter || null');
+      await call('Target.detachFromTarget', {sessionId});
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw Error('uBO background page did not start');
 }
 async function checkList(id, testScript) {
   const url = `https://lists.test:${lists.address().port}/rules.txt`;
@@ -238,34 +259,59 @@ try {
     }
   }
   const dashboard = `chrome-extension://${ubo.id}/1p-filters.html`;
+  await waitForBlocker(ubo.id);
   const manifest = await page(dashboard, `(() => {
     const m = chrome.runtime.getManifest();
     return [m.manifest_version, m.permissions.includes('webRequestBlocking')];
   })()`);
   console.log('Manifest version, blocking permission:', manifest);
   assert.deepEqual(manifest, [2, true]);
-  async function testScript(label, expected) {
+  async function scriptResult(label) {
     const start = hits;
     const loaded = await page(origin + 'test?' + label,
       `document.title === 'test' ? Boolean(window.probeLoaded) : null`);
     console.log(label, 'loaded:', loaded, 'server hits:', hits - start);
-    assert.equal(loaded, expected);
-    assert.equal(hits - start, Number(expected));
+    assert.equal(hits - start, Number(loaded));
+    return loaded;
+  }
+  async function testScript(label, expected) {
+    assert.equal(await scriptResult(label), expected);
   }
   await testScript('baseline', true);
   async function setRule(rule) {
     await page(dashboard, `(() => {
-    const editor = document.querySelector('#userFilters .CodeMirror')?.CodeMirror;
-    if (!editor || !document.querySelector('#userFiltersApply')) return null;
-    editor.setValue(${JSON.stringify(rule)});
-    document.querySelector('#userFiltersApply').click();
-    return true;
-  })()`);
+      const editor = document.querySelector('#userFilters .CodeMirror')?.CodeMirror;
+      const apply = document.querySelector('#userFiltersApply');
+      if (!editor || !apply || !document.querySelector('#enableMyFilters input')?.checked) return null;
+      editor.setValue(${JSON.stringify(rule)});
+      if (apply.disabled) return null;
+      // Saving the text and activating the compiled filters are separate operations.
+      return new Promise(resolve => {
+        const channel = new BroadcastChannel('uBO');
+        channel.onmessage = ({data}) => {
+          if (data.what !== 'staticFilteringDataChanged') return;
+          channel.close();
+          resolve(true);
+        };
+        apply.click();
+      });
+    })()`);
     await page(dashboard, `document.querySelector('#userFilters .CodeMirror')?.CodeMirror
     ?.getValue().includes(${JSON.stringify(rule)}) || null`);
   }
   await setRule('||fixture.test^*probe.js$script');
   await testScript('filtered', false);
+  let firstRequestLoaded = false;
+  if (candidate) {
+    await closeBrowser();
+    browser = launch();
+    const first = scriptResult('first-request-after-restart');
+    const started = Date.now();
+    await waitForBlocker(ubo.id);
+    console.log('Blocker startup ms:', Date.now() - started);
+    firstRequestLoaded = await first;
+    await testScript('after-blocker-ready', false);
+  }
   await setRule('! test rule removed');
   await testScript('restored', true);
   if (graphical) await checkList(ubo.id, testScript);
@@ -273,9 +319,9 @@ try {
   const tlsError = failures.get(sessionId);
   console.log('Untrusted certificate:', tlsError);
   assert.equal(tlsError, 'net::ERR_CERT_AUTHORITY_INVALID');
-  if (trial) {
+  if (trial || candidate) {
     await closeBrowser();
-    stage('/new.crx', '1.78.2');
+    if (trial) stage('/new.crx', '1.78.2');
     browser = launch();
     const inspect = (version = '1.78.2') => page('chrome://extensions/', `chrome.management.getAll().then(list => {
       const e = list.find(x => x.id === '${external.id}');
@@ -292,10 +338,11 @@ try {
     const disabled = await inspect();
     console.log('After disable and restart:', disabled);
     assert(!disabled.enabled);
+    if (candidate) await testScript('disabled-navigation', true);
     await closeBrowser();
-    if (graphical) stage('/old.crx', '1.77.4');
+    if (graphical && trial) stage('/old.crx', '1.77.4');
     browser = launch('other-profile');
-    const fresh = await inspect(graphical ? '1.77.4' : '1.78.2');
+    const fresh = await inspect(graphical && trial ? '1.77.4' : '1.78.2');
     console.log('Separate user data directory:', fresh);
     assert(fresh.enabled);
     if (graphical) {
@@ -330,15 +377,17 @@ x.XCloseDisplay(d)
       await evaluate(session, `chrome.management.getAll().then(list =>
         list.some(e => e.id === '${external.id}') ? null : true)`);
       await closeBrowser();
-      stage('/new.crx', '1.78.2');
+      if (trial) stage('/new.crx', '1.78.2');
       browser = launch('other-profile');
       const afterRemoval = await page('chrome://extensions/', `new Promise(resolve =>
         setTimeout(() => chrome.management.getAll().then(list =>
           resolve(list.some(e => e.id === '${external.id}'))), 3000))`);
-      console.log('External blocker present after removal, update and restart:', afterRemoval);
+      console.log('External blocker present after removal and restart:', afterRemoval);
       assert.equal(afterRemoval, false);
+      if (candidate) await testScript('removed-navigation', true);
     }
   }
+  assert.equal(firstRequestLoaded, false, 'First request escaped blocking during startup');
 } finally {
   server.close();
   tls.close();
